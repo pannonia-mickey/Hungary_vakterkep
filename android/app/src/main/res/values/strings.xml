@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Magyarország vaktérkép</string>
+    <string name="title_activity_main">Magyarország vaktérkép</string>
+    <string name="package_name">hu.vakterkep.jatek</string>
+    <string name="custom_url_scheme">hu.vakterkep.jatek</string>
+</resources>

@@ -1,0 +1,19 @@
+node_modules/
+dist/
+release/
+
+# Nyers forrásadatok (~33 MB) – a scripts/fetch-raw.sh tölti le újra.
+# A belőlük generált public/data verziókövetett, így a játék enélkül is épül.
+data/raw/
+
+# Capacitor által generált másolatok és build kimenetek
+android/app/src/main/assets/public/
+android/app/src/main/assets/capacitor.config.json
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/capacitor-cordova-android-plugins/
+
+.DS_Store
+*.log

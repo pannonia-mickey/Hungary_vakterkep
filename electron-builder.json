@@ -1,0 +1,18 @@
+{
+  "appId": "hu.vakterkep.jatek",
+  "productName": "Magyarorszag-vakterkep",
+  "directories": {
+    "output": "release"
+  },
+  "files": ["dist/**/*", "electron/**/*", "package.json"],
+  "extraMetadata": {
+    "main": "electron/main.cjs"
+  },
+  "win": {
+    "target": ["nsis", "portable"]
+  },
+  "nsis": {
+    "oneClick": false,
+    "allowToChangeInstallationDirectory": true
+  }
+}

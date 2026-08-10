@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="hu">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#1d2b1a" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%232e6b25'/%3E%3Cpath d='M16 6c-3.9 0-7 3-7 6.8C9 18.3 16 26 16 26s7-7.7 7-13.2C23 9 19.9 6 16 6zm0 9.4a2.6 2.6 0 1 1 0-5.2 2.6 2.6 0 0 1 0 5.2z' fill='%23fff'/%3E%3C/svg%3E"
+    />
+    <title>Magyarország vaktérkép</title>
+  </head>
+  <body>
+    <div id="app">
+      <!-- Menü -->
+      <section id="screen-menu" class="screen">
+        <div class="menu-card">
+          <h1>Magyarország<span>vaktérkép</span></h1>
+          <p class="lead">Hol van a település? Tippeld meg a térképen!</p>
+
+          <fieldset>
+            <legend>Játékosok száma</legend>
+            <div id="player-count" class="chip-row" role="radiogroup"></div>
+          </fieldset>
+
+          <fieldset>
+            <legend>Válassz település méretet</legend>
+            <div id="population-tier" class="tier-list" role="radiogroup"></div>
+          </fieldset>
+
+          <fieldset>
+            <legend>Körök száma</legend>
+            <div id="round-count" class="chip-row" role="radiogroup"></div>
+          </fieldset>
+
+          <button id="start-button" class="primary">Játék indítása</button>
+          <p id="pool-info" class="pool-info"></p>
+        </div>
+      </section>
+
+      <!-- Ki kezd? -->
+      <section id="screen-start" class="screen" hidden>
+        <div id="start-slots" class="rotated-slots"></div>
+      </section>
+
+      <!-- Játék -->
+      <section id="screen-play" class="screen" hidden>
+        <canvas id="map"></canvas>
+        <div id="panels"></div>
+        <div id="overlay" class="overlay" hidden></div>
+      </section>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

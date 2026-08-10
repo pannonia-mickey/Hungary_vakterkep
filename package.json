@@ -1,0 +1,31 @@
+{
+  "name": "hungary-vakterkep",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Vaktérkép játék: 1-4 játékos tippeli meg a magyarországi települések helyét",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit",
+    "data": "node scripts/build-data.mjs",
+    "data:fetch": "bash scripts/fetch-raw.sh",
+    "android:sync": "npm run build && cap sync android",
+    "android:open": "cap open android",
+    "win:start": "npm run build && electron electron/main.cjs",
+    "win:build": "npm run build && electron-builder --win --config electron-builder.json"
+  },
+  "devDependencies": {
+    "@capacitor/android": "^6.2.0",
+    "@capacitor/cli": "^6.2.0",
+    "@capacitor/core": "^6.2.0",
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.3",
+    "vitest": "^2.1.8"
+  }
+}
