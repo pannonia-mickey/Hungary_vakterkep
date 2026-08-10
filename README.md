@@ -1,8 +1,9 @@
 # Magyarország vaktérkép
 
 Társasjáték 1–4 játékosnak: a program kisorsol egy magyarországi települést, a
-játékosok pedig egy **vaktérképen** – ahol csak az ország- és vármegyehatárok, a
-nagyobb folyók és tavak látszanak, felirat nélkül – megmutatják, hol gondolják.
+játékosok pedig egy **vaktérképen** – ahol csak a domborzat, az ország- és
+vármegyehatárok, a nagyobb folyók és tavak látszanak, felirat nélkül –
+megmutatják, hol gondolják.
 
 A játék egyetlen készüléken, felváltva megy (hot-seat). Egy körben mindenki
 ugyanarra a településre tippel; a korábbi tippek csak a kör végén, a felfedéskor
@@ -83,10 +84,11 @@ A játék **hálózat nélkül** fut: minden adat a csomagba ágyazva utazik.
 
 - `public/data/settlements.json` – 3 144 település neve, lakónépessége,
   koordinátája, vármegyéje és jogállása
-- `public/data/basemap.json` – országhatár, 19 vármegye, tavak, folyók
+- `public/data/basemap.json` – országhatár, 19 vármegye, tavak, folyók, valamint
+  a domborzat 404 × 256-os magasságrácsa (~1,2 km-es cellák, 8 bitre kvantálva)
 
 Mindkettőt a `scripts/build-data.mjs` állítja elő a `data/raw` mappa nyers
-forrásaiból. A generált fájlok verziókövetettek, a nyers források (~33 MB)
+forrásaiból. A generált fájlok verziókövetettek, a nyers források (~35 MB)
 nem – frissítéshez:
 
 ```bash

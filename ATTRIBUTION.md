@@ -39,3 +39,12 @@ névmezői sérült kódolásúak, ezért azokat nem vesszük át.
 - `ne_10m_lakes`, `ne_10m_lakes_europe` — Balaton, Tisza-tó, Fertő
 - `ne_10m_rivers_lake_centerlines`, `ne_10m_rivers_europe` — Duna, Tisza, Rába,
   Zala, Zagyva, Hernád, Körös és társaik
+
+## Domborzat
+
+**Mapzen Terrain Tiles** (terrarium PNG csempék, 8. zoom szint) — az AWS Open
+Data Registry tárolja: https://registry.opendata.aws/terrain-tiles/
+
+A csempék több nyilvános magasságmodellt fésülnek össze; Magyarország területén
+a **NASA SRTM** (public domain) az alap. A források és licencek teljes listája:
+https://github.com/tilezen/joerd/blob/master/docs/attribution.md

@@ -39,6 +39,19 @@ fetch "$NE/ne_10m_lakes_europe.geojson" "ne_lakes_europe.geojson"
 fetch "$NE/ne_10m_rivers_lake_centerlines.geojson" "ne_rivers.geojson"
 fetch "$NE/ne_10m_rivers_europe.geojson" "ne_rivers_europe.geojson"
 
+echo "Domborzat (Mapzen Terrain Tiles, terrarium PNG csempék)…"
+# A 8. zoom szinten ~400 m/pixel, a bbox 6×4 csempével lefedhető. A csempék
+# koordinátáit a scripts/build-data.mjs olvassa vissza a fájlnévből.
+mkdir -p "$RAW/dem"
+for x in 139 140 141 142 143 144; do
+  for y in 88 89 90 91; do
+    echo "  → dem/8_${x}_${y}.png"
+    curl -fsSL --retry 3 --max-time 300 \
+      -o "$RAW/dem/8_${x}_${y}.png" \
+      "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/8/${x}/${y}.png"
+  done
+done
+
 echo "GeoNames belterületi pontok (all-the-cities npm csomagból)…"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT

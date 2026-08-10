@@ -39,6 +39,23 @@ export interface NamedLines {
   lines: Ring[];
 }
 
+/**
+ * Domborzat: a bboxra feszített, egyenletes fok-osztású magasságrács. A cellák
+ * 8 bitre kvantált értékek base64-ben, sorfolytonosan, észak-nyugatról indulva.
+ */
+export interface TerrainGrid {
+  /** Oszlopok (nyugat → kelet) */
+  cols: number;
+  /** Sorok (észak → dél) */
+  rows: number;
+  /** A 0 bájthoz tartozó magasság méterben */
+  minElev: number;
+  /** A 255 bájthoz tartozó magasság méterben */
+  maxElev: number;
+  /** cols × rows bájt base64-ben */
+  data: string;
+}
+
 /** A public/data/basemap.json szerkezete. */
 export interface Basemap {
   bbox: BBox;
@@ -47,4 +64,5 @@ export interface Basemap {
   neighbours: NamedShape[];
   lakes: NamedShape[];
   rivers: NamedLines[];
+  terrain: TerrainGrid;
 }

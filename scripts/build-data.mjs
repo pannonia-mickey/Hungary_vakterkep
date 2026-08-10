@@ -8,7 +8,8 @@
  * A letöltéshez lásd scripts/fetch-raw.sh. A generált fájlok verziókövetettek,
  * így a játék forrásadatok nélkül is buildelhető.
  */
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { readFileSync, readdirSync, writeFileSync, mkdirSync } from 'node:fs';
+import { inflateSync } from 'node:zlib';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -258,6 +259,191 @@ function buildBasemap() {
   };
 }
 
+// ------------------------------------------------------------------- domborzat
+
+/** A domborzati rács sormérete; az oszlopszám a bbox oldalarányából jön. */
+const TERRAIN_ROWS = 256;
+/**
+ * A magasság 8 bitre kvantálva utazik, ebben a tartományban. A rács a bboxot
+ * fedi, de a térképen csak az ország belseje látszik, ezért a magyar
+ * szélsőértékekhez igazítjuk (Kékes 1014 m); a külföldi hegyek belesimulnak
+ * a felső határba.
+ */
+const ELEV_MIN = 60;
+const ELEV_MAX = 1060;
+
+/**
+ * Minimális PNG olvasó: 8 bites, nem interlace-elt képek (a terrarium csempék
+ * ilyenek). Csak a méret és a nyers képpontok kellenek, ezért nem hozunk be
+ * külső csomagot.
+ */
+function decodePng(buf) {
+  if (buf.readUInt32BE(0) !== 0x89504e47) throw new Error('Nem PNG fájl');
+  let header = null;
+  const chunks = [];
+  for (let pos = 8; pos + 8 <= buf.length; ) {
+    const length = buf.readUInt32BE(pos);
+    const type = buf.toString('ascii', pos + 4, pos + 8);
+    const data = buf.subarray(pos + 8, pos + 8 + length);
+    if (type === 'IHDR') {
+      header = {
+        width: data.readUInt32BE(0),
+        height: data.readUInt32BE(4),
+        depth: data[8],
+        colorType: data[9],
+        interlace: data[12],
+      };
+    } else if (type === 'IDAT') {
+      chunks.push(data);
+    } else if (type === 'IEND') break;
+    pos += length + 12; // hossz + típus + adat + CRC
+  }
+
+  const channels = { 0: 1, 2: 3, 4: 2, 6: 4 }[header?.colorType];
+  if (!header || !channels || header.depth !== 8 || header.interlace !== 0) {
+    throw new Error('Csak 8 bites, nem interlace-elt PNG olvasható');
+  }
+
+  const { width, height } = header;
+  const stride = width * channels;
+  const raw = inflateSync(Buffer.concat(chunks));
+  const out = Buffer.alloc(stride * height);
+
+  // Soronkénti szűrők visszafejtése (PNG spec, 9. fejezet).
+  for (let y = 0, src = 0; y < height; y++) {
+    const filter = raw[src++];
+    const line = raw.subarray(src, src + stride);
+    src += stride;
+    const cur = out.subarray(y * stride, (y + 1) * stride);
+    const prev = y > 0 ? out.subarray((y - 1) * stride, y * stride) : null;
+    for (let i = 0; i < stride; i++) {
+      const a = i >= channels ? cur[i - channels] : 0; // bal
+      const b = prev ? prev[i] : 0; // fenti
+      const c = prev && i >= channels ? prev[i - channels] : 0; // bal fenti
+      let v = line[i];
+      if (filter === 1) v += a;
+      else if (filter === 2) v += b;
+      else if (filter === 3) v += (a + b) >> 1;
+      else if (filter === 4) {
+        const p = a + b - c;
+        const [pa, pb, pc] = [Math.abs(p - a), Math.abs(p - b), Math.abs(p - c)];
+        v += pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+      } else if (filter !== 0) {
+        throw new Error(`Ismeretlen PNG sorszűrő: ${filter}`);
+      }
+      cur[i] = v & 0xff;
+    }
+  }
+  return { width, height, channels, data: out };
+}
+
+/**
+ * A data/raw/dem csempéiből egyetlen magasságmodell-mozaik. A terrarium
+ * kódolás: magasság = R * 256 + G + B / 256 − 32768 méter.
+ */
+function readDem() {
+  const dir = join(RAW, 'dem');
+  const files = readdirSync(dir).filter((f) => f.endsWith('.png'));
+  if (!files.length) throw new Error('Nincs domborzati csempe a data/raw/dem mappában');
+
+  const tiles = files.map((file) => {
+    const [zoom, x, y] = file.replace('.png', '').split('_').map(Number);
+    return { file, zoom, x, y };
+  });
+  const zoom = tiles[0].zoom;
+  if (tiles.some((t) => t.zoom !== zoom)) throw new Error('Vegyes zoom szintű csempék');
+
+  const minX = Math.min(...tiles.map((t) => t.x));
+  const minY = Math.min(...tiles.map((t) => t.y));
+  const cols = Math.max(...tiles.map((t) => t.x)) - minX + 1;
+  const rows = Math.max(...tiles.map((t) => t.y)) - minY + 1;
+
+  const TILE = 256;
+  const width = cols * TILE;
+  const height = rows * TILE;
+  const elevation = new Float32Array(width * height);
+
+  for (const tile of tiles) {
+    const img = decodePng(readFileSync(join(dir, tile.file)));
+    if (img.width !== TILE || img.height !== TILE) {
+      throw new Error(`Váratlan csempeméret: ${tile.file}`);
+    }
+    const ox = (tile.x - minX) * TILE;
+    const oy = (tile.y - minY) * TILE;
+    for (let j = 0; j < TILE; j++) {
+      for (let i = 0; i < TILE; i++) {
+        const s = (j * TILE + i) * img.channels;
+        elevation[(oy + j) * width + ox + i] =
+          img.data[s] * 256 + img.data[s + 1] + img.data[s + 2] / 256 - 32768;
+      }
+    }
+  }
+
+  // Web-Mercator csempekoordináták → mozaikon belüli képpont.
+  const world = 2 ** zoom * TILE;
+  return {
+    width,
+    height,
+    elevation,
+    xAt: (lon) => ((lon + 180) / 360) * world - minX * TILE,
+    yAt: (lat) => {
+      const r = lat * (Math.PI / 180);
+      return ((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * world - minY * TILE;
+    },
+  };
+}
+
+/**
+ * A mozaikot a bboxra feszített, egyenletes fok-osztású rácsra mintázza. Egy
+ * rácscella nagyjából 1,2 km, azaz több forrásképpontot fed – ezeket átlagoljuk,
+ * így a lekicsinyítés nem szemcsés.
+ */
+function buildTerrain() {
+  const dem = readDem();
+  const midLat = (BBOX.minLat + BBOX.maxLat) / 2;
+  const spanLon = (BBOX.maxLon - BBOX.minLon) * Math.cos(midLat * (Math.PI / 180));
+  const spanLat = BBOX.maxLat - BBOX.minLat;
+  const rows = TERRAIN_ROWS;
+  const cols = Math.round((rows * spanLon) / spanLat);
+
+  const data = Buffer.alloc(cols * rows);
+  let min = Infinity;
+  let max = -Infinity;
+
+  for (let row = 0; row < rows; row++) {
+    const latTop = BBOX.maxLat - (row / rows) * spanLat;
+    const latBottom = BBOX.maxLat - ((row + 1) / rows) * spanLat;
+    const y0 = Math.max(0, Math.floor(dem.yAt(latTop)));
+    const y1 = Math.min(dem.height - 1, Math.max(y0, Math.ceil(dem.yAt(latBottom)) - 1));
+
+    for (let col = 0; col < cols; col++) {
+      const lonLeft = BBOX.minLon + (col / cols) * (BBOX.maxLon - BBOX.minLon);
+      const lonRight = BBOX.minLon + ((col + 1) / cols) * (BBOX.maxLon - BBOX.minLon);
+      const x0 = Math.max(0, Math.floor(dem.xAt(lonLeft)));
+      const x1 = Math.min(dem.width - 1, Math.max(x0, Math.ceil(dem.xAt(lonRight)) - 1));
+
+      let sum = 0;
+      let count = 0;
+      for (let y = y0; y <= y1; y++) {
+        for (let x = x0; x <= x1; x++) {
+          sum += dem.elevation[y * dem.width + x];
+          count++;
+        }
+      }
+      const meters = sum / count;
+      min = Math.min(min, meters);
+      max = Math.max(max, meters);
+      const t = (meters - ELEV_MIN) / (ELEV_MAX - ELEV_MIN);
+      data[row * cols + col] = Math.max(0, Math.min(255, Math.round(t * 255)));
+    }
+  }
+
+  return {
+    grid: { cols, rows, minElev: ELEV_MIN, maxElev: ELEV_MAX, data: data.toString('base64') },
+    stats: { min, max },
+  };
+}
+
 // ------------------------------------------------------------------------ main
 
 mkdirSync(OUT, { recursive: true });
@@ -272,8 +458,17 @@ for (const t of [0, 3000, 8000, 15000]) {
 
 console.log('Alaptérkép…');
 const basemap = buildBasemap();
-writeFileSync(join(OUT, 'basemap.json'), JSON.stringify(basemap));
 console.log(
   `  ${basemap.counties.length} vármegye, ${basemap.lakes.length} tó, ` +
     `${basemap.rivers.length} folyó, ${basemap.neighbours.length} szomszéd`,
 );
+
+console.log('Domborzat…');
+const terrain = buildTerrain();
+basemap.terrain = terrain.grid;
+console.log(
+  `  ${terrain.grid.cols}×${terrain.grid.rows} rács, ` +
+    `${Math.round(terrain.stats.min)}–${Math.round(terrain.stats.max)} m a bboxban`,
+);
+
+writeFileSync(join(OUT, 'basemap.json'), JSON.stringify(basemap));

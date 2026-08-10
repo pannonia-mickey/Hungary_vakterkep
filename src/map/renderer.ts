@@ -1,5 +1,6 @@
 import type { Basemap, LonLat, Ring } from '../types';
 import { createProjection, type Projection } from './projection';
+import { shadeTerrain } from './terrain';
 
 /** Játékosszínek – a panelek és a tippjelölők ugyanezt használják. */
 export const PLAYER_COLORS = ['#e6194b', '#1f6fe0', '#2e9e3e', '#e08c00'] as const;
@@ -29,10 +30,32 @@ const COLORS = {
   solution: '#111827',
 };
 
+/**
+ * A domborzati rácsból egyszer, indításkor készül kép. Rácsfelbontásban marad
+ * (~400 × 256), a vászonra a böngésző nagyítja fel simítva.
+ */
+function createTerrainImage(basemap: Basemap): HTMLCanvasElement | null {
+  const grid = basemap.terrain;
+  if (!grid) return null;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = grid.cols;
+  canvas.height = grid.rows;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  const image = ctx.createImageData(grid.cols, grid.rows);
+  image.data.set(shadeTerrain(grid, basemap.bbox));
+  ctx.putImageData(image, 0, 0);
+  return canvas;
+}
+
 export class MapRenderer {
   private readonly canvas: HTMLCanvasElement;
   private readonly ctx: CanvasRenderingContext2D;
   private readonly basemap: Basemap;
+  /** A domborzat kész képe rácsfelbontásban; a vászonra nagyítva kerül. */
+  private readonly terrain: HTMLCanvasElement | null;
   private projection: Projection;
   private options: RenderOptions = {};
 
@@ -42,6 +65,7 @@ export class MapRenderer {
     this.canvas = canvas;
     this.ctx = ctx;
     this.basemap = basemap;
+    this.terrain = createTerrainImage(basemap);
     this.projection = createProjection(basemap.bbox, 1, 1);
   }
 
@@ -84,6 +108,7 @@ export class MapRenderer {
     }
 
     this.fillRings(this.basemap.country.rings, COLORS.land);
+    this.drawTerrain();
 
     ctx.lineWidth = 1;
     ctx.strokeStyle = COLORS.countyLine;
@@ -116,15 +141,40 @@ export class MapRenderer {
 
   // ------------------------------------------------------------- rajzoló segédek
 
-  private tracePath(ring: Ring, close: boolean): void {
-    const { ctx, projection: proj } = this;
+  /**
+   * A domborzat az ország belsejére vágva. A rács a bboxot fedi, a vetület
+   * pedig épp a bboxot feszíti ki a `rect` téglalapra, ezért a kész kép
+   * egyszerűen ráskálázható.
+   */
+  private drawTerrain(): void {
+    if (!this.terrain) return;
+    const { ctx } = this;
+    const { rect } = this.projection;
+
+    ctx.save();
     ctx.beginPath();
+    for (const ring of this.basemap.country.rings) this.addRing(ring);
+    ctx.clip();
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(this.terrain, rect.x, rect.y, rect.width, rect.height);
+    ctx.restore();
+  }
+
+  /** Egy gyűrű hozzáadása a már megnyitott útvonalhoz. */
+  private addRing(ring: Ring, close = true): void {
+    const { ctx, projection: proj } = this;
     ring.forEach(([lon, lat], i) => {
       const { x, y } = proj.toScreen({ lon, lat });
       if (i === 0) ctx.moveTo(x, y);
       else ctx.lineTo(x, y);
     });
     if (close) ctx.closePath();
+  }
+
+  private tracePath(ring: Ring, close: boolean): void {
+    this.ctx.beginPath();
+    this.addRing(ring, close);
   }
 
   private fillRings(rings: Ring[], color: string): void {
