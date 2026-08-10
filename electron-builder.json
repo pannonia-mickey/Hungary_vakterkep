@@ -9,7 +9,8 @@
     "main": "electron/main.cjs"
   },
   "win": {
-    "target": ["nsis", "portable"]
+    "target": ["nsis", "portable"],
+    "signAndEditExecutable": false
   },
   "nsis": {
     "oneClick": false,

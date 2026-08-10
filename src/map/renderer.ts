@@ -1,4 +1,5 @@
 import type { Basemap, LonLat, Ring } from '../types';
+import { layoutLabels, type Box } from './labels';
 import { createProjection, type Projection } from './projection';
 import { shadeTerrain } from './terrain';
 
@@ -8,7 +9,8 @@ export const PLAYER_COLORS = ['#e6194b', '#1f6fe0', '#2e9e3e', '#e08c00'] as con
 export interface Marker {
   point: LonLat;
   color: string;
-  label: string;
+  /** Felfedéskor a tipp és a megoldás közti távolság, a vonal mellé írva. */
+  label?: string;
 }
 
 export interface RenderOptions {
@@ -29,6 +31,25 @@ const COLORS = {
   river: '#7fb8d4',
   solution: '#111827',
 };
+
+/** Tű- és csillagméretek; a távolság-buborékok ezekből számolják, mit kerüljenek ki. */
+const PIN_RADIUS = 14;
+const PIN_RADIUS_PENDING = 17;
+const PIN_TIP_DISTANCE_FACTOR = 2.3; // a tű hegyének távolsága a gömb középpontjától, a sugár többszöröseként
+const SOLUTION_OUTER = 28;
+const SOLUTION_INNER = 11.8;
+
+const LABEL_FONT = 'bold 22px system-ui, sans-serif';
+const LABEL_HEIGHT = 32;
+const LABEL_PADDING_X = 12;
+const LABEL_CORNER_RADIUS = 16;
+const LABEL_STROKE_WIDTH = 3;
+
+/** Egy tű befoglaló doboza: a hegye a koordinátán ül, a gömbje fölé nyúlik. */
+function pinBoundingBox(x: number, y: number, r: number): Box {
+  const height = r * (PIN_TIP_DISTANCE_FACTOR + 1);
+  return { x, y: y - height / 2, width: r * 2, height };
+}
 
 /**
  * A domborzati rácsból egyszer, indításkor készül kép. Rácsfelbontásban marad
@@ -132,11 +153,19 @@ export class MapRenderer {
     ctx.lineWidth = 2.2;
     this.strokeRings(this.basemap.country.rings);
 
-    for (const marker of this.options.markers ?? []) {
-      this.drawGuess(marker, this.options.solution ?? null);
+    const solution = this.options.solution ?? null;
+    const markers = this.options.markers ?? [];
+    for (const marker of markers) {
+      this.drawGuessLine(marker, solution);
     }
-    if (this.options.solution) this.drawSolution(this.options.solution);
-    if (this.options.pendingMarker) this.drawGuess(this.options.pendingMarker, null, true);
+    if (solution) this.drawSolution(solution);
+    for (const marker of markers) {
+      this.drawPin(marker.point, marker.color);
+    }
+    if (this.options.pendingMarker) {
+      this.drawPin(this.options.pendingMarker.point, this.options.pendingMarker.color, true);
+    }
+    if (solution) this.drawDistanceLabels(markers, solution);
   }
 
   // ------------------------------------------------------------- rajzoló segédek
@@ -197,40 +226,113 @@ export class MapRenderer {
     this.ctx.stroke();
   }
 
-  private drawGuess(marker: Marker, solution: LonLat | null, pending = false): void {
+  private drawGuessLine(marker: Marker, solution: LonLat | null): void {
+    if (!solution) return;
     const { ctx } = this;
     const { x, y } = this.projection.toScreen(marker.point);
-
-    if (solution) {
-      const target = this.projection.toScreen(solution);
-      ctx.save();
-      ctx.strokeStyle = marker.color;
-      ctx.globalAlpha = 0.6;
-      ctx.setLineDash([5, 5]);
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(x, y);
-      ctx.lineTo(target.x, target.y);
-      ctx.stroke();
-      ctx.restore();
-    }
-
+    const target = this.projection.toScreen(solution);
     ctx.save();
+    ctx.strokeStyle = marker.color;
+    ctx.globalAlpha = 0.6;
+    ctx.setLineDash([5, 5]);
+    ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.arc(x, y, pending ? 11 : 9, 0, Math.PI * 2);
-    ctx.fillStyle = marker.color;
+    ctx.moveTo(x, y);
+    ctx.lineTo(target.x, target.y);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  private drawPin(point: LonLat, color: string, pending = false): void {
+    const { ctx } = this;
+    const { x, y } = this.projection.toScreen(point);
+    ctx.save();
     ctx.globalAlpha = pending ? 0.85 : 1;
-    ctx.fill();
-    ctx.globalAlpha = 1;
-    ctx.lineWidth = 2.5;
+    ctx.fillStyle = color;
     ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 3;
+    this.tracePin(x, y, pending ? PIN_RADIUS_PENDING : PIN_RADIUS);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  /**
+   * Klasszikus térképes tű alakja: a hegye pontosan a koordinátán ül, a
+   * gömbje fölé nyúlik. A `r` a gömb sugara; a többi arány ebből számolt
+   * geometria, hogy a tű teste érintőlegesen csatlakozzon a gömbhöz.
+   */
+  private tracePin(tipX: number, tipY: number, r: number): void {
+    const { ctx } = this;
+    const d = r * PIN_TIP_DISTANCE_FACTOR; // hegy távolsága a gömb középpontjától
+    const alpha = Math.asin(r / d);
+    const angleRight = alpha;
+    const angleLeft = Math.PI - alpha;
+    const centerX = tipX;
+    const centerY = tipY - d;
+    const right = {
+      x: centerX + r * Math.cos(angleRight),
+      y: centerY + r * Math.sin(angleRight),
+    };
+
+    ctx.beginPath();
+    ctx.moveTo(tipX, tipY);
+    ctx.lineTo(right.x, right.y);
+    ctx.arc(centerX, centerY, r, angleRight, angleLeft, true);
+    ctx.lineTo(tipX, tipY);
+    ctx.closePath();
+  }
+
+  /**
+   * A távolságfeliratok a tipp–megoldás vonalak felezőpontjára kerülnek,
+   * buborékban. Ha két játékos tippje közel esik egymáshoz, a felezőpontjaik
+   * is közel kerülnek, és a buborékok egymásra vagy a tűkre/csillagra
+   * csúsznának – ezért a `layoutLabels` szétnyomja, illetve elkerülteti őket.
+   */
+  private drawDistanceLabels(markers: Marker[], solution: LonLat): void {
+    const { ctx } = this;
+    ctx.font = LABEL_FONT;
+    const target = this.projection.toScreen(solution);
+
+    const withLabel = markers.filter((marker): marker is Marker & { label: string } => !!marker.label);
+    const preferred: Box[] = withLabel.map((marker) => {
+      const { x, y } = this.projection.toScreen(marker.point);
+      const width = ctx.measureText(marker.label).width + LABEL_PADDING_X * 2;
+      return { x: (x + target.x) / 2, y: (y + target.y) / 2, width, height: LABEL_HEIGHT };
+    });
+
+    const obstacles: Box[] = markers.map((marker) => {
+      const { x, y } = this.projection.toScreen(marker.point);
+      return pinBoundingBox(x, y, PIN_RADIUS);
+    });
+    obstacles.push({ x: target.x, y: target.y, width: SOLUTION_OUTER * 2, height: SOLUTION_OUTER * 2 });
+
+    const bounds = { width: this.projection.width, height: this.projection.height };
+    const placed = layoutLabels(preferred, obstacles, bounds);
+
+    withLabel.forEach((marker, i) => {
+      const box = placed[i];
+      this.drawDistanceLabel(box.x, box.y, box.width, marker.color, marker.label);
+    });
+  }
+
+  private drawDistanceLabel(midX: number, midY: number, width: number, color: string, text: string): void {
+    const { ctx } = this;
+    ctx.save();
+    ctx.font = LABEL_FONT;
+
+    ctx.beginPath();
+    ctx.roundRect(midX - width / 2, midY - LABEL_HEIGHT / 2, width, LABEL_HEIGHT, LABEL_CORNER_RADIUS);
+    ctx.fillStyle = '#ffffff';
+    ctx.fill();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = LABEL_STROKE_WIDTH;
     ctx.stroke();
 
-    ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 11px system-ui, sans-serif';
+    ctx.fillStyle = color;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(marker.label, x, y + 0.5);
+    ctx.fillText(text, midX, midY + 0.5);
     ctx.restore();
   }
 
@@ -243,10 +345,8 @@ export class MapRenderer {
     ctx.lineWidth = 3;
 
     ctx.beginPath();
-    const outer = 13;
-    const inner = 5.5;
     for (let i = 0; i < 10; i++) {
-      const r = i % 2 === 0 ? outer : inner;
+      const r = i % 2 === 0 ? SOLUTION_OUTER : SOLUTION_INNER;
       const a = -Math.PI / 2 + (i * Math.PI) / 5;
       const px = x + Math.cos(a) * r;
       const py = y + Math.sin(a) * r;

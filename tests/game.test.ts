@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Game, filterPool, shuffle, type GameConfig } from '../src/game/state';
-import { penaltyForDistance } from '../src/game/scoring';
+import { feedbackFor, formatDistance, penaltyForDistance } from '../src/game/scoring';
 import { createProjection, distanceKm } from '../src/map/projection';
 import type { Settlement } from '../src/types';
 
@@ -51,6 +51,33 @@ describe('büntetőpont', () => {
   it('érvénytelen bemenetre nullát ad', () => {
     expect(penaltyForDistance(Number.NaN)).toBe(0);
     expect(penaltyForDistance(-5)).toBe(0);
+  });
+});
+
+describe('visszajelzés', () => {
+  it('a határértékeken a közelebbi kategóriát adja', () => {
+    expect(feedbackFor(3)).toBe('Telitalálat!');
+    expect(feedbackFor(3.1)).toBe('Nagyon pontos!');
+    expect(feedbackFor(15)).toBe('Nagyon pontos!');
+    expect(feedbackFor(15.1)).toBe('Jó tipp.');
+    expect(feedbackFor(40)).toBe('Jó tipp.');
+    expect(feedbackFor(40.1)).toBe('Nagyjából a környéken.');
+    expect(feedbackFor(120)).toBe('Nagyjából a környéken.');
+    expect(feedbackFor(120.1)).toBe('Ez bizony mellé ment.');
+  });
+});
+
+describe('távolság formázása', () => {
+  it('10 km alatt egy tizedessel, vesszővel', () => {
+    expect(formatDistance(0)).toBe('0,0 km');
+    expect(formatDistance(3.14)).toBe('3,1 km');
+    expect(formatDistance(9.96)).toBe('10,0 km');
+  });
+
+  it('10 km-től kerekítve, tized nélkül', () => {
+    expect(formatDistance(10)).toBe('10 km');
+    expect(formatDistance(42.4)).toBe('42 km');
+    expect(formatDistance(42.6)).toBe('43 km');
   });
 });
 

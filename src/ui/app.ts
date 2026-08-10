@@ -8,7 +8,7 @@ import {
   filterPool,
   type GameConfig,
 } from '../game/state';
-import { feedbackFor, formatDistance } from '../game/scoring';
+import { formatDistance } from '../game/scoring';
 
 /** A „ki kezd?” képernyőn a gombok helye, játékossorszám szerint. */
 const SEATS = ['bottom', 'top', 'left', 'right'] as const;
@@ -223,10 +223,14 @@ export class App {
     if (!game) return;
 
     const active = game.currentPlayer;
-    this.renderPanels(active.id);
+    this.renderPanels(active.id, {
+      label: 'Kész',
+      disabled: !this.pending,
+      onClick: () => this.confirmGuess(),
+    });
     this.renderer.setOptions({
       pendingMarker: this.pending
-        ? { point: this.pending, color: PLAYER_COLORS[active.id], label: String(active.id + 1) }
+        ? { point: this.pending, color: PLAYER_COLORS[active.id] }
         : null,
       markers: [],
       solution: null,
@@ -234,57 +238,31 @@ export class App {
   }
 
   /**
-   * Egyetlen alsó állapotsáv: bal oldalt az éppen soron lévő játékos, középen a
-   * keresett település, jobbra a Kész gomb, alatta az összes játékos állása.
+   * A sarkokba rendezett elemek: kör-számláló balra fent, állások jobbra fent,
+   * a keresett település balra lent, az akciógomb pedig mindig jobbra lent —
+   * a térkép közepe így szabadon marad.
    */
-  private renderPanels(activeId: number | null): void {
+  private renderPanels(
+    activeId: number | null,
+    action?: { label: string; disabled?: boolean; onClick: () => void },
+  ): void {
     const game = this.game;
     if (!game) return;
     const panels = el('panels');
     panels.replaceChildren();
 
     const active = activeId === null ? null : game.players[activeId];
+    const accent = active ? PLAYER_COLORS[active.id] : '#6b7a66';
 
-    const hud = document.createElement('div');
-    hud.className = 'hud';
-    hud.style.setProperty('--player-color', active ? PLAYER_COLORS[active.id] : '#6b7a66');
-
-    const main = document.createElement('div');
-    main.className = 'hud-main';
-
-    const who = document.createElement('div');
-    who.className = 'hud-current';
-    who.textContent = active ? active.name : `${game.currentRoundIndex + 1}. kör`;
-
-    const prompt = document.createElement('div');
-    prompt.className = 'panel-prompt';
-    if (active) {
-      const name = document.createElement('strong');
-      name.textContent = game.currentRound.target.n;
-      const hint = document.createElement('small');
-      hint.textContent = this.pending
-        ? 'Igazíts, vagy nyomd meg a Kész gombot.'
-        : 'Koppints a térképre!';
-      prompt.append(name, hint);
-    } else {
-      const hint = document.createElement('small');
-      hint.textContent = `${game.currentRoundIndex + 1}. kör / ${game.totalRounds}`;
-      prompt.append(hint);
-    }
-
-    const action = document.createElement('button');
-    action.className = 'panel-action';
-    action.textContent = 'Kész';
-    action.disabled = !active || !this.pending;
-    action.addEventListener('click', () => this.confirmGuess());
-    if (!active) action.style.visibility = 'hidden';
-
-    main.append(who, prompt, action);
-    hud.append(main);
+    const turn = document.createElement('div');
+    turn.className = 'turn-badge';
+    turn.style.setProperty('--player-color', accent);
+    turn.textContent = `${game.currentRoundIndex + 1}. / ${game.totalRounds}. kör`;
+    panels.append(turn);
 
     if (game.players.length > 1) {
       const scores = document.createElement('div');
-      scores.className = 'hud-scores';
+      scores.className = 'score-stack';
       for (const player of game.players) {
         const chip = document.createElement('span');
         chip.className = `hud-chip${player.id === activeId ? ' is-active' : ''}`;
@@ -293,10 +271,36 @@ export class App {
         chip.title = `${player.name}: ${player.penalty} büntetőpont`;
         scores.append(chip);
       }
-      hud.append(scores);
+      panels.append(scores);
     }
 
-    panels.append(hud);
+    if (active) {
+      const bar = document.createElement('div');
+      bar.className = 'action-bar';
+      bar.style.setProperty('--player-color', accent);
+
+      const prompt = document.createElement('div');
+      prompt.className = 'panel-prompt';
+      const name = document.createElement('strong');
+      name.textContent = game.currentRound.target.n;
+      const hint = document.createElement('small');
+      hint.textContent = this.pending
+        ? 'Igazíts, vagy nyomd meg a Kész gombot.'
+        : 'Koppints a térképre!';
+      prompt.append(name, hint);
+      bar.append(prompt);
+      panels.append(bar);
+    }
+
+    if (action) {
+      const button = document.createElement('button');
+      button.className = 'corner-action';
+      button.style.setProperty('--player-color', accent);
+      button.textContent = action.label;
+      button.disabled = !!action.disabled;
+      button.addEventListener('click', action.onClick);
+      panels.append(button);
+    }
   }
 
   private confirmGuess(): void {
@@ -320,39 +324,18 @@ export class App {
     const markers: Marker[] = round.guesses.map((guess) => ({
       point: guess.point,
       color: PLAYER_COLORS[guess.playerId],
-      label: String(guess.playerId + 1),
+      label: formatDistance(guess.distanceKm),
     }));
-    this.renderPanels(null);
-    this.renderer.setOptions({ markers, solution, pendingMarker: null });
-
-    const best = [...round.guesses].sort((a, b) => a.distanceKm - b.distanceKm)[0];
-    const rows = game.players.map((player) => {
-      const guess = round.guesses.find((g) => g.playerId === player.id);
-      return {
-        color: PLAYER_COLORS[player.id],
-        name: player.name,
-        detail: guess ? formatDistance(guess.distanceKm) : '–',
-        points: guess ? `+${guess.penalty}` : '0',
-        highlight: !!guess && !!best && guess.playerId === best.playerId,
-      };
-    });
-
     const isLast = game.currentRoundIndex + 1 >= game.totalRounds;
-    this.showOverlay({
-      anchor: 'bottom',
-      title: round.target.n,
-      subtitle: `${round.target.m} vármegye · ${numberFormat.format(round.target.p)} fő · ${
-        best ? feedbackFor(best.distanceKm) : ''
-      }`,
-      rows,
-      actionLabel: isLast ? 'Végeredmény' : 'Következő település',
-      onAction: () => {
-        this.hideOverlay();
+    this.renderPanels(null, {
+      label: isLast ? 'Végeredmény' : 'Következő település',
+      onClick: () => {
         const phase = game.advance();
         if (phase === 'finished') this.showFinal();
         else this.beginTurn(true);
       },
     });
+    this.renderer.setOptions({ markers, solution, pendingMarker: null });
   }
 
   private showFinal(): void {
@@ -386,8 +369,6 @@ export class App {
   // ----------------------------------------------------------------- overlay
 
   private showOverlay(options: {
-    /** 'bottom': nem sötétít és alulra húzódik, hogy a térkép látszódjon. */
-    anchor?: 'center' | 'bottom';
     title: string;
     subtitle?: string;
     rows?: { color: string; name: string; detail: string; points: string; highlight: boolean }[];
@@ -395,7 +376,7 @@ export class App {
     onAction: () => void;
   }): void {
     const overlay = el('overlay');
-    overlay.className = `overlay${options.anchor === 'bottom' ? ' overlay-bottom' : ''}`;
+    overlay.className = 'overlay';
     const card = document.createElement('div');
     card.className = 'overlay-card';
 

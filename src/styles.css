@@ -5,7 +5,6 @@
   --p4: #e08c00;
   --ink: #14210f;
   --panel: rgba(255, 255, 255, 0.94);
-  --panel-size: 6rem;
   --radius: 0.9rem;
   font-family: system-ui, 'Segoe UI', Roboto, sans-serif;
 }
@@ -207,11 +206,15 @@ legend {
   background: radial-gradient(circle at 50% 50%, #33502c, #1d2b1a 70%);
 }
 
-.rotated-slots {
+.seat-slots {
   position: absolute;
   inset: 0;
 }
 
+/*
+ * A gombok a képernyő négy oldalán jelennek meg, de szándékosan nincsenek
+ * elforgatva ülés szerint – ne told vissza a transform: rotate()-ot ide.
+ */
 .slot {
   position: absolute;
   display: grid;
@@ -230,7 +233,6 @@ legend {
   right: 0;
   top: 0;
   height: 40%;
-  transform: rotate(180deg);
 }
 
 .slot-left {
@@ -238,7 +240,6 @@ legend {
   bottom: 0;
   left: 0;
   width: 30%;
-  transform: rotate(90deg);
 }
 
 .slot-right {
@@ -246,7 +247,6 @@ legend {
   bottom: 0;
   right: 0;
   width: 30%;
-  transform: rotate(-90deg);
 }
 
 .start-button {
@@ -260,16 +260,20 @@ legend {
   box-shadow: 0 0.5rem 1rem rgba(0, 0, 0, 0.3);
 }
 
+/* A bal/jobb ülés gombjai 30-30% szélesek, ezért a szöveg csak a középső
+ * sávban fér el ütközés nélkül, keskeny (fekvő telefonos) képernyőkön is. */
 .start-hint {
   position: absolute;
-  inset: 0;
+  top: 0;
+  bottom: 0;
+  left: 30%;
+  right: 30%;
   display: grid;
   place-items: center;
   pointer-events: none;
   color: #dfe9d8;
   font-size: 1rem;
   text-align: center;
-  padding: 0 2rem;
 }
 
 /* ------------------------------------------------------------------ játék */
@@ -292,56 +296,48 @@ legend {
 }
 
 /*
- * Egyetlen, álló helyzetű állapotsáv a képernyő alján: soron lévő játékos,
- * a keresett település és a Kész gomb, alatta minden játékos büntetőpontja.
+ * A soron lévő játékos és az állások a sarkokban kapnak helyet, az alsó sáv
+ * (település + Kész gomb) pedig keskeny, középre húzott pirula — így a térkép
+ * nagy része szabadon marad, nincs teljes szélességű, eltakaró panel.
  */
-.hud {
+.turn-badge {
   position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: var(--panel-size);
+  top: 0.6rem;
+  left: 0.6rem;
+  max-width: 45%;
+  padding: 0.6rem 1.3rem;
+  border-radius: 999px;
+  background: var(--panel);
+  border: 2px solid var(--player-color);
+  color: var(--player-color);
+  font-weight: 700;
+  font-size: 2rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-shadow: 0 0.15rem 0.5rem rgba(0, 0, 0, 0.18);
+}
+
+.score-stack {
+  position: absolute;
+  top: 0.6rem;
+  right: 0.6rem;
   display: flex;
   flex-direction: column;
-  justify-content: center;
-  gap: 0.3rem;
-  padding: 0.35rem 0.75rem;
-  background: var(--panel);
-  box-shadow: 0 0 0.75rem rgba(0, 0, 0, 0.18);
-  border-top: 4px solid var(--player-color);
-  pointer-events: auto;
-}
-
-.hud-main {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.6rem;
-}
-
-.hud-current {
-  font-weight: 700;
-  color: var(--player-color);
-  white-space: nowrap;
-  min-width: 5.5rem;
-}
-
-.hud-scores {
-  display: flex;
-  justify-content: center;
-  gap: 0.35rem;
-  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.4rem;
 }
 
 .hud-chip {
-  font-size: 0.78rem;
+  font-size: 1.56rem;
   font-variant-numeric: tabular-nums;
-  padding: 0.1rem 0.45rem;
+  padding: 0.3rem 0.9rem;
   border-radius: 999px;
   border: 1.5px solid var(--player-color);
   color: var(--player-color);
-  background: #fff;
+  background: var(--panel);
   white-space: nowrap;
+  box-shadow: 0 0.1rem 0.35rem rgba(0, 0, 0, 0.15);
 }
 
 .hud-chip.is-active {
@@ -349,38 +345,60 @@ legend {
   color: #fff;
 }
 
+.action-bar {
+  position: absolute;
+  left: 0.6rem;
+  bottom: 0.6rem;
+  max-width: calc(60% - 1.2rem);
+  padding: 0.5rem 1.1rem;
+  border-radius: 999px;
+  background: var(--panel);
+  border: 2px solid var(--player-color);
+  box-shadow: 0 0.2rem 0.6rem rgba(0, 0, 0, 0.18);
+  pointer-events: auto;
+}
+
 .panel-prompt {
-  flex: 1 1 auto;
-  text-align: center;
   min-width: 0;
+  text-align: left;
 }
 
 .panel-prompt strong {
   display: block;
-  font-size: 1.35rem;
-  line-height: 1.15;
+  font-size: 1.1rem;
+  line-height: 1.2;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .panel-prompt small {
+  display: block;
   color: #6b7a66;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.panel-action {
+.corner-action {
+  position: absolute;
+  right: 0.6rem;
+  bottom: 0.6rem;
+  flex-shrink: 0;
   border: none;
-  border-radius: 0.6rem;
-  padding: 0.6rem 1.1rem;
-  font-size: 1rem;
+  border-radius: 999px;
+  padding: 0.75rem 1.4rem;
+  font-size: 1.05rem;
   font-weight: 700;
   color: #fff;
   background: var(--player-color);
   cursor: pointer;
   white-space: nowrap;
+  pointer-events: auto;
+  box-shadow: 0 0.2rem 0.6rem rgba(0, 0, 0, 0.25);
 }
 
-.panel-action:disabled {
+.corner-action:disabled {
   background: #b7c3ae;
   cursor: not-allowed;
 }
@@ -400,28 +418,6 @@ legend {
 
 .overlay[hidden] {
   display: none;
-}
-
-/*
- * Felfedéskor a térkép a lényeg: nem sötétítünk, és a kártyát az alsó panel
- * fölé húzzuk, hogy a tippjelölők és a megoldás látszódjanak.
- */
-.overlay-bottom {
-  background: none;
-  align-content: end;
-  padding-bottom: calc(var(--panel-size) + 0.5rem);
-  pointer-events: none;
-}
-
-.overlay-bottom .overlay-card {
-  pointer-events: auto;
-  width: min(24rem, 100%);
-  padding: 0.75rem 0.9rem 0.9rem;
-  background: rgba(255, 255, 255, 0.96);
-}
-
-.overlay-bottom .result-row {
-  padding: 0.35rem 0.55rem;
 }
 
 .overlay-card {
@@ -498,12 +494,9 @@ legend {
   cursor: pointer;
 }
 
-/* Kis kijelzőn a panel keskenyebb, hogy maradjon hely a térképnek. */
+/* Kis kijelzőn az alsó sáv keskenyebb, hogy maradjon hely a térképnek. */
 @media (max-height: 34rem) {
-  :root {
-    --panel-size: 5rem;
-  }
   .panel-prompt strong {
-    font-size: 1.1rem;
+    font-size: 1rem;
   }
 }
