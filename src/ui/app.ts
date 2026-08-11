@@ -186,7 +186,7 @@ export class App {
 
     const play = el('screen-play');
     this.renderer.resize(play.clientWidth, play.clientHeight);
-    this.beginTurn(true);
+    this.beginTurn();
   }
 
   private bindMap(): void {
@@ -200,22 +200,12 @@ export class App {
     });
   }
 
-  /** Új tippelő kör: átadási képernyő, majd a térkép. */
-  private beginTurn(first = false): void {
+  /** Új tippelő kör: nullázzuk az előző tippet, és jöhet a térkép. */
+  private beginTurn(): void {
     const game = this.game;
     if (!game) return;
     this.pending = null;
     this.renderTurn();
-
-    if (game.players.length > 1 && !first) {
-      const player = game.currentPlayer;
-      this.showOverlay({
-        title: `${player.name} következik`,
-        subtitle: 'Add át a készüléket, majd koppints a gombra.',
-        actionLabel: 'Kezdem',
-        onAction: () => this.hideOverlay(),
-      });
-    }
   }
 
   private renderTurn(): void {
@@ -332,7 +322,7 @@ export class App {
       onClick: () => {
         const phase = game.advance();
         if (phase === 'finished') this.showFinal();
-        else this.beginTurn(true);
+        else this.beginTurn();
       },
     });
     this.renderer.setOptions({ markers, solution, pendingMarker: null });
