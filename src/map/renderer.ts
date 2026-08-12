@@ -1,6 +1,7 @@
 import type { Basemap, LonLat, Ring } from '../types';
 import { layoutLabels, type Box } from './labels';
 import { createProjection, type Projection } from './projection';
+import { RIVER_STYLE, riverTier, type RiverTier } from './rivers';
 import { shadeTerrain } from './terrain';
 
 /** Játékosszínek – a panelek és a tippjelölők ugyanezt használják. */
@@ -24,11 +25,11 @@ export interface RenderOptions {
 
 const COLORS = {
   water: '#a8d5e8',
+  lake: '#2f77a8',
   land: '#eef3e6',
   neighbour: '#e3e6e0',
   countyLine: '#8d9a86',
   countryLine: '#4a5a46',
-  river: '#7fb8d4',
   solution: '#111827',
 };
 
@@ -71,12 +72,23 @@ function createTerrainImage(basemap: Basemap): HTMLCanvasElement | null {
   return canvas;
 }
 
+/** A folyók fokozat szerint szétválogatva, hogy rajzoláskor fokozatonként egyszer kelljen stílust váltani. */
+function groupRiversByTier(basemap: Basemap): Record<RiverTier, Ring[]> {
+  const grouped: Record<RiverTier, Ring[]> = { fo: [], nagy: [], kicsi: [] };
+  for (const river of basemap.rivers) {
+    grouped[riverTier(river)].push(...river.lines);
+  }
+  return grouped;
+}
+
 export class MapRenderer {
   private readonly canvas: HTMLCanvasElement;
   private readonly ctx: CanvasRenderingContext2D;
   private readonly basemap: Basemap;
   /** A domborzat kész képe rácsfelbontásban; a vászonra nagyítva kerül. */
   private readonly terrain: HTMLCanvasElement | null;
+  /** Folyók vastagsági fokozat szerint csoportosítva, egyszer kiszámolva. */
+  private readonly riversByTier: Record<RiverTier, Ring[]>;
   private projection: Projection;
   private options: RenderOptions = {};
 
@@ -87,6 +99,7 @@ export class MapRenderer {
     this.ctx = ctx;
     this.basemap = basemap;
     this.terrain = createTerrainImage(basemap);
+    this.riversByTier = groupRiversByTier(basemap);
     this.projection = createProjection(basemap.bbox, 1, 1);
   }
 
@@ -137,16 +150,12 @@ export class MapRenderer {
       this.strokeRings(county.rings);
     }
 
-    ctx.strokeStyle = COLORS.river;
-    ctx.lineWidth = 1.6;
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
-    for (const river of this.basemap.rivers) {
-      for (const line of river.lines) this.strokePath(line, false);
-    }
+    this.drawRivers();
 
     for (const lake of this.basemap.lakes) {
-      this.fillRings(lake.rings, COLORS.water);
+      this.fillRings(lake.rings, COLORS.lake);
     }
 
     ctx.strokeStyle = COLORS.countryLine;
@@ -224,6 +233,20 @@ export class MapRenderer {
   private strokePath(ring: Ring, close: boolean): void {
     this.tracePath(ring, close);
     this.ctx.stroke();
+  }
+
+  /**
+   * A folyók vékonytól a vastag felé rajzolódnak (`kicsi` → `nagy` → `fo`),
+   * hogy a Duna és a Tisza a mellékfolyók fölé kerüljön a torkolatoknál.
+   */
+  private drawRivers(): void {
+    const { ctx } = this;
+    for (const tier of ['kicsi', 'nagy', 'fo'] as const) {
+      const style = RIVER_STYLE[tier];
+      ctx.strokeStyle = style.color;
+      ctx.lineWidth = style.width;
+      for (const line of this.riversByTier[tier]) this.strokePath(line, false);
+    }
   }
 
   private drawGuessLine(marker: Marker, solution: LonLat | null): void {
