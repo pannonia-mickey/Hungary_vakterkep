@@ -61,6 +61,8 @@ export interface Basemap {
   bbox: BBox;
   country: { rings: Ring[] };
   counties: NamedShape[];
+  /** Budapest közigazgatási határa, a vármegyehatároktól külön kiemelve rajzolva. */
+  capital: NamedShape;
   neighbours: NamedShape[];
   lakes: NamedShape[];
   rivers: NamedLines[];

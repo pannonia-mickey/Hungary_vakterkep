@@ -217,6 +217,13 @@ function buildBasemap() {
     rings: outerRings(f.geometry, 3),
   }));
 
+  // Budapest az OSM közigazgatási határ-relációjából jön (lásd fetch-raw.sh),
+  // mert a vármegyehatár-réteg nem sorolja fel önálló egységként.
+  const capital = {
+    name: 'Budapest',
+    rings: outerRings(readJSON('hun-budapest.json')[0].geojson, 3),
+  };
+
   // Szomszédos országok körvonala halvány háttérnek.
   const neighbours = countries.features
     .filter((f) => f.properties.ADM0_A3 !== 'HUN')
@@ -253,6 +260,7 @@ function buildBasemap() {
     bbox: BBOX,
     country: { rings: outerRings(hungary.geometry, 3) },
     counties,
+    capital,
     neighbours,
     lakes,
     rivers,

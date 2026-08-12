@@ -30,6 +30,7 @@ const COLORS = {
   neighbour: '#e3e6e0',
   countyLine: '#8d9a86',
   countryLine: '#4a5a46',
+  capitalLine: '#b5541f',
   solution: '#111827',
 };
 
@@ -157,6 +158,10 @@ export class MapRenderer {
     for (const lake of this.basemap.lakes) {
       this.fillRings(lake.rings, COLORS.lake);
     }
+
+    ctx.strokeStyle = COLORS.capitalLine;
+    ctx.lineWidth = 2;
+    this.strokeRings(this.basemap.capital.rings);
 
     ctx.strokeStyle = COLORS.countryLine;
     ctx.lineWidth = 2.2;

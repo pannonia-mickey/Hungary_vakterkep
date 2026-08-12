@@ -32,6 +32,16 @@ fetch "https://raw.githubusercontent.com/tarsolya/hu-localities/master/hu.geonam
 echo "Vármegyehatárok…"
 fetch "$GB/ADM1/geoBoundaries-HUN-ADM1_simplified.geojson" "hun-adm1.geojson"
 
+echo "Budapest közigazgatási határa…"
+# A vármegyehatár-réteg nem tartalmazza Budapestet külön egységként (a kerületek
+# külön ADM2 elemek), ezért ez OSM-ből jön, rögzített relation id-vel (R37244),
+# hogy a fájl mindig ugyanazt a határvonalat adja vissza. A Nominatim
+# használati szabályzata megköveteli az azonosító User-Agentet.
+curl -fsSL --retry 3 --max-time 60 \
+  -H "User-Agent: vakterkep-dev/1.0 (one-off data fetch)" \
+  -o "$RAW/hun-budapest.json" \
+  "https://nominatim.openstreetmap.org/lookup?osm_ids=R37244&polygon_geojson=1&format=jsonv2"
+
 echo "Országhatárok, tavak, folyók (Natural Earth)…"
 fetch "$NE/ne_10m_admin_0_countries.geojson" "ne_countries.geojson"
 fetch "$NE/ne_10m_lakes.geojson" "ne_lakes.geojson"
